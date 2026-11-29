@@ -97,7 +97,7 @@ fn steps_json() -> String {
         { "pattern": r#"^I count objects under "([^"]+)" as "([^"]+)"$"#,              "group": "s3", "kind": "action" },
         { "pattern": r#"^I presign a "(GET|PUT)" url for "([^"]+)" valid for "(\d+)" seconds as "([^"]+)"$"#, "group": "s3", "kind": "action" },
         { "pattern": r#"^object "([^"]+)" should exist$"#,                             "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^object "([^"]+)" should not exist$"#,                         "group": "s3", "kind": "assertion" },
+        { "pattern": r#"^object "([^"]+)" should not exist$"#,                         "group": "s3", "kind": "assertion", "negative": true },
         { "pattern": r#"^object "([^"]+)" should contain "([^"]+)"$"#,                 "group": "s3", "kind": "assertion" },
         { "pattern": r#"^object "([^"]+)" should equal:$"#,                            "group": "s3", "kind": "assertion" },
         { "pattern": r#"^object "([^"]+)" should have size "(\d+)"$"#,                 "group": "s3", "kind": "assertion" },
@@ -332,6 +332,25 @@ mod tests {
                 "step {index} has kind {kind}"
             );
         }
+    }
+
+    #[test]
+    fn only_the_absence_assertion_is_marked_negative() {
+        let steps: Vec<serde_json::Value> =
+            serde_json::from_str(&crate::steps_json()).expect("steps are JSON");
+        let mut negative = Vec::new();
+        for step in &steps {
+            let Some(flag) = step.get("negative") else {
+                continue;
+            };
+            assert_eq!(*flag, true, "`negative` is `true` or absent: {step}");
+            assert_eq!(
+                step["kind"], "assertion",
+                "an action is never negative: {step}"
+            );
+            negative.push(step["pattern"].as_str().expect("pattern is a string"));
+        }
+        assert_eq!(negative, [r#"^object "([^"]+)" should not exist$"#]);
     }
 }
 
