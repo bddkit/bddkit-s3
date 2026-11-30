@@ -95,6 +95,8 @@ It opens a connection, so it is never run during a suite — startup validation 
 
 The plugin provides steps to upload, download, save, delete, count, and list objects; read metadata; create presigned GET/PUT URLs; and assert object content, size, content type, metadata, listings, and access control. See `steps_json()` in `src/lib.rs` for the exact Gherkin patterns.
 
+When the run keeps evidence (`bddkit run --events <path> --evidence`, or `--evidence=failures` for failed scenarios only), an assertion that does not hold also shows what it saw, in the console dump and as `evidence` events: an object that is missing shows the request that found nothing and up to 100 keys under the key's own folder, a body that does not match shows the response it was compared with, and a count or a listing that does not match shows up to 100 of the keys it found. Without evidence the plugin sends none of this and makes no extra request; with it, a polled assertion lists the folder again on every attempt. A request that S3 refused shows its exchange either way.
+
 ## Running the tests
 
 Unit tests need no external services:

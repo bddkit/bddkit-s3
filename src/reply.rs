@@ -15,6 +15,8 @@ pub struct Ctx {
         reason = "parsed from the request, but nothing reads it yet"
     )]
     pub debug: bool,
+    /// The request's `evidence`: whether the host keeps what a reply shows.
+    pub evidence: bool,
 }
 
 pub struct Exchange {
@@ -55,18 +57,16 @@ fn truncate_at_char_boundary(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-fn diagnostics_of(exchange: Option<Exchange>, ctx: &Ctx) -> serde_json::Value {
-    let Some(exchange) = exchange else {
-        return serde_json::json!([]);
-    };
+/// An exchange as a diagnostic, its body inline or in a file when it is long.
+pub fn http_diagnostic(exchange: &Exchange, ctx: &Ctx) -> serde_json::Value {
     let head = format!("{}\nstatus: {}", redact(&exchange.url), exchange.status);
     if exchange.body.len() <= MAX_INLINE_BODY {
-        return serde_json::json!([{
+        return serde_json::json!({
             "title": exchange.title,
             "kind": "http",
             "content": format!("{head}\n\n{}", exchange.body),
             "path": null
-        }]);
+        });
     }
     // The host allocates `artifacts_dir` but does not create it.
     let path = std::path::Path::new(&ctx.artifacts_dir).join("response.txt");
@@ -76,21 +76,21 @@ fn diagnostics_of(exchange: Option<Exchange>, ctx: &Ctx) -> serde_json::Value {
     if written {
         // The body lives in the file; the URL and status stay inline, because
         // a reader needs them to know what failed before opening anything.
-        serde_json::json!([{
+        serde_json::json!({
             "title": exchange.title,
             "kind": "http",
             "content": head,
             "path": path.display().to_string()
-        }])
+        })
     } else {
         // Losing the evidence entirely is worse than a truncated dump.
         let truncated = truncate_at_char_boundary(&exchange.body, MAX_INLINE_BODY);
-        serde_json::json!([{
+        serde_json::json!({
             "title": exchange.title,
             "kind": "http",
             "content": format!("{head}\n\n{truncated}\n… truncated"),
             "path": null
-        }])
+        })
     }
 }
 
@@ -105,12 +105,13 @@ pub fn passed_with(vars: &serde_json::Value) -> String {
 /// One fresh observation says the condition is not met yet. Only an assertion
 /// may answer this, and only an armed eventual assertion gives it a second
 /// attempt — without one it is simply a failure, which is why the message must
-/// say what was observed.
-pub fn not_yet(error: &str, exchange: Option<Exchange>, ctx: &Ctx) -> String {
+/// say what was observed. `diagnostics` come from `crate::evidence`, which
+/// leaves them empty when the host keeps no evidence.
+pub fn not_yet(error: &str, diagnostics: &[serde_json::Value]) -> String {
     serde_json::json!({
         "status": "not_yet",
         "error": error,
-        "diagnostics": diagnostics_of(exchange, ctx)
+        "diagnostics": diagnostics
     })
     .to_string()
 }
@@ -120,7 +121,7 @@ pub fn fatal(error: &str, exchange: Option<Exchange>, ctx: &Ctx) -> String {
     serde_json::json!({
         "status": "fatal",
         "error": error,
-        "diagnostics": diagnostics_of(exchange, ctx)
+        "diagnostics": exchange.map(|e| vec![http_diagnostic(&e, ctx)]).unwrap_or_default()
     })
     .to_string()
 }
@@ -134,6 +135,7 @@ mod tests {
             artifacts_dir: dir.to_string(),
             workspace_dir: dir.to_string(),
             debug: false,
+            evidence: false,
         }
     }
 
@@ -177,7 +179,7 @@ mod tests {
             status: 403,
             body: String::new(),
         };
-        let raw = not_yet("still refused", Some(ex), &ctx("/tmp/nonexistent-dir"));
+        let raw = fatal("still refused", Some(ex), &ctx("/tmp/nonexistent-dir"));
         assert!(
             !raw.contains("deadbeefcafe"),
             "a presigned URL is a bearer credential and failure dumps reach CI logs: {raw}"

@@ -2,8 +2,8 @@
 //! `crate::steps_json`, in the same order.
 
 use crate::client::Instance;
-use crate::files;
 use crate::reply::{Ctx, Exchange, fatal, not_yet, passed, passed_with};
+use crate::{evidence, files};
 
 pub struct Request {
     pub args: Vec<String>,
@@ -49,6 +49,7 @@ impl Request {
                     .unwrap_or_default()
                     .to_string(),
                 debug: value["debug"].as_bool().unwrap_or(false),
+                evidence: value["evidence"].as_bool().unwrap_or(false),
             },
         }
     }
@@ -107,6 +108,18 @@ fn exchange_for(instance: &Instance, verb: &str, key: &str, status: u16, body: &
         status,
         body: String::from_utf8_lossy(body).into_owned(),
     }
+}
+
+/// The observation succeeded and said "not there, just now". An armed
+/// eventual assertion gets another attempt; without one this is a plain
+/// failure, which is why the message says what was seen.
+fn not_there(instance: &Instance, ctx: &Ctx, verb: &str, key: &str, body: &[u8]) -> String {
+    not_yet(
+        &format!("{key} is not in the bucket yet"),
+        &evidence::missing(instance, ctx, key, || {
+            exchange_for(instance, verb, key, 404, body)
+        }),
+    )
 }
 
 fn put(
@@ -312,14 +325,7 @@ fn should_exist(instance: &Instance, request: &Request) -> Result<String, String
         return Ok(passed());
     }
     if status == 404 {
-        // The observation succeeded and said "not there, just now". An armed
-        // eventual assertion gets another attempt; without one this is a plain
-        // failure, which is why the message says what was seen.
-        return Ok(not_yet(
-            &format!("{key} is not in the bucket yet"),
-            None,
-            &request.ctx,
-        ));
+        return Ok(not_there(instance, &request.ctx, "HEAD", key, &[]));
     }
     Ok(fatal(
         &format!("HEAD {key} answered {status}"),
@@ -335,11 +341,7 @@ fn should_not_exist(instance: &Instance, request: &Request) -> Result<String, St
         return Ok(passed());
     }
     if (200..300).contains(&status) {
-        return Ok(not_yet(
-            &format!("{key} is still in the bucket"),
-            None,
-            &request.ctx,
-        ));
+        return Ok(not_yet(&format!("{key} is still in the bucket"), &[]));
     }
     Ok(fatal(
         &format!("HEAD {key} answered {status}"),
@@ -353,7 +355,7 @@ fn should_not_exist(instance: &Instance, request: &Request) -> Result<String, St
 /// instead of a nested `Result<Result<..>>` — same three outcomes, easier to
 /// match on.
 enum ObjectBody {
-    Present(String),
+    Present(u16, String),
     Reply(String),
 }
 
@@ -365,13 +367,11 @@ fn body_for_assertion(instance: &Instance, key: &str, ctx: &Ctx) -> Result<Objec
         // rather than `not_yet` (same call `download_to_var` already makes).
         let text = String::from_utf8(bytes)
             .map_err(|_| format!("{key} is not UTF-8; a text assertion cannot compare it"))?;
-        return Ok(ObjectBody::Present(text));
+        return Ok(ObjectBody::Present(status, text));
     }
     if status == 404 {
-        return Ok(ObjectBody::Reply(not_yet(
-            &format!("{key} is not in the bucket yet"),
-            None,
-            ctx,
+        return Ok(ObjectBody::Reply(not_there(
+            instance, ctx, "GET", key, &bytes,
         )));
     }
     Ok(ObjectBody::Reply(fatal(
@@ -383,8 +383,8 @@ fn body_for_assertion(instance: &Instance, key: &str, ctx: &Ctx) -> Result<Objec
 
 fn should_contain(instance: &Instance, request: &Request) -> Result<String, String> {
     let (key, needle) = (request.arg(0)?, request.arg(1)?);
-    let body = match body_for_assertion(instance, key, &request.ctx)? {
-        ObjectBody::Present(body) => body,
+    let (status, body) = match body_for_assertion(instance, key, &request.ctx)? {
+        ObjectBody::Present(status, body) => (status, body),
         ObjectBody::Reply(reply) => return Ok(reply),
     };
     if body.contains(needle) {
@@ -392,8 +392,9 @@ fn should_contain(instance: &Instance, request: &Request) -> Result<String, Stri
     }
     Ok(not_yet(
         &format!("{key} does not contain {needle:?}"),
-        None,
-        &request.ctx,
+        &evidence::observed(&request.ctx, || {
+            exchange_for(instance, "GET", key, status, body.as_bytes())
+        }),
     ))
 }
 
@@ -403,8 +404,8 @@ fn should_equal(instance: &Instance, request: &Request) -> Result<String, String
         .docstring
         .as_deref()
         .ok_or_else(|| "this step needs a doc string with the expected body".to_string())?;
-    let body = match body_for_assertion(instance, key, &request.ctx)? {
-        ObjectBody::Present(body) => body,
+    let (status, body) = match body_for_assertion(instance, key, &request.ctx)? {
+        ObjectBody::Present(status, body) => (status, body),
         ObjectBody::Reply(reply) => return Ok(reply),
     };
     if body == expected {
@@ -412,8 +413,9 @@ fn should_equal(instance: &Instance, request: &Request) -> Result<String, String
     }
     Ok(not_yet(
         &format!("{key} is {body:?}, expected {expected:?}"),
-        None,
-        &request.ctx,
+        &evidence::observed(&request.ctx, || {
+            exchange_for(instance, "GET", key, status, body.as_bytes())
+        }),
     ))
 }
 
@@ -430,11 +432,7 @@ fn head_field_should_be(
 ) -> Result<String, String> {
     let (status, result) = head(instance, key)?;
     if status == 404 {
-        return Ok(not_yet(
-            &format!("{key} is not in the bucket yet"),
-            None,
-            &request.ctx,
-        ));
+        return Ok(not_there(instance, &request.ctx, "HEAD", key, &[]));
     }
     if !(200..300).contains(&status) {
         return Ok(fatal(
@@ -449,8 +447,7 @@ fn head_field_should_be(
     }
     Ok(not_yet(
         &format!("{key} has {label} {found:?}, expected {expected:?}"),
-        None,
-        &request.ctx,
+        &[],
     ))
 }
 
@@ -461,11 +458,7 @@ fn should_have_size(instance: &Instance, request: &Request) -> Result<String, St
         .map_err(|_| format!("{expected:?} is not a whole number of bytes"))?;
     let (status, result) = head(instance, key)?;
     if status == 404 {
-        return Ok(not_yet(
-            &format!("{key} is not in the bucket yet"),
-            None,
-            &request.ctx,
-        ));
+        return Ok(not_there(instance, &request.ctx, "HEAD", key, &[]));
     }
     if !(200..300).contains(&status) {
         return Ok(fatal(
@@ -480,8 +473,7 @@ fn should_have_size(instance: &Instance, request: &Request) -> Result<String, St
     }
     Ok(not_yet(
         &format!("{key} has size {found}, expected {expected}"),
-        None,
-        &request.ctx,
+        &[],
     ))
 }
 
@@ -565,14 +557,16 @@ fn count_should_be(instance: &Instance, request: &Request) -> Result<String, Str
     let expected: usize = expected
         .parse()
         .map_err(|_| format!("{expected:?} is not a number"))?;
-    let found = keys_under(instance, prefix)?.len();
-    if found == expected {
+    let keys = keys_under(instance, prefix)?;
+    if keys.len() == expected {
         return Ok(passed());
     }
     Ok(not_yet(
-        &format!("the prefix {prefix:?} holds {found} objects, expected {expected}"),
-        None,
-        &request.ctx,
+        &format!(
+            "the prefix {prefix:?} holds {} objects, expected {expected}",
+            keys.len()
+        ),
+        &evidence::listed(&request.ctx, prefix, &keys),
     ))
 }
 
@@ -587,8 +581,7 @@ fn listing_should_contain(instance: &Instance, request: &Request) -> Result<Stri
             "{key:?} is not under {prefix:?} yet; {} objects are",
             keys.len()
         ),
-        None,
-        &request.ctx,
+        &evidence::listed(&request.ctx, prefix, &keys),
     ))
 }
 
@@ -728,6 +721,7 @@ pub fn route_for_test(step_index: u32, args: &[String]) -> String {
             artifacts_dir: std::env::temp_dir().display().to_string(),
             workspace_dir: std::env::temp_dir().display().to_string(),
             debug: false,
+            evidence: false,
         },
     };
     route(&instance, step_index, &request)

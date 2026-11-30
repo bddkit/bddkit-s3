@@ -19,7 +19,7 @@ The authoring contract is `docs/plugin-authoring.md` in the `bddkit/bddkit` repo
 
 ## Layout
 
-`src/lib.rs` the exports and guard · `config.rs` instance config · `client.rs` the S3 client and the instance that owns it · `files.rs` where a step's bytes come from and go to · `steps.rs` step declarations and dispatch · `reply.rs` reply shapes · `tests/e2e.rs` end-to-end against a local S3 server (`docker-compose.yml`).
+`src/lib.rs` the exports and guard · `config.rs` instance config · `client.rs` the S3 client and the instance that owns it · `files.rs` where a step's bytes come from and go to · `steps.rs` step declarations and dispatch · `evidence.rs` what an assertion that does not hold shows, only when the host keeps evidence · `reply.rs` reply shapes · `tests/e2e.rs` end-to-end against a local S3 server (`docker-compose.yml`).
 
 ## Dev workflow
 
