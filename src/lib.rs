@@ -3,6 +3,7 @@
 
 mod client;
 mod config;
+mod evidence;
 mod files;
 mod reply;
 mod steps;

@@ -210,6 +210,81 @@ fn host_has_subcommands(bin: &Path) -> bool {
     host_help(bin).contains("Commands:")
 }
 
+/// Issue #29: a failed assertion under `--evidence=failures` leaves `evidence`
+/// events in the stream, and the plugin's secret is in none of them.
+#[test]
+fn a_failed_assertion_records_evidence_in_the_stream() {
+    let bin = require_bddkit!();
+    let feature = r#"Feature: S3 evidence
+  Background:
+    Given set variable "p" to "<<unique()>>"
+
+  Scenario: an object that is not there
+    Given I upload "<<p>>/reports/one.txt" with:
+      """
+      one
+      """
+    Then object "<<p>>/reports/none.txt" should exist
+
+  Scenario: a body that does not match
+    Given I upload "<<p>>/b.txt" with:
+      """
+      alpha
+      """
+    Then object "<<p>>/b.txt" should contain "omega"
+"#;
+    let dir = project("evidence", &[("evidence.feature", feature)]);
+    let out = Command::new(&bin)
+        .args(["run", "--config", "cfg.yaml", "--events", "events.ndjson"])
+        .arg("--evidence=failures")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run bddkit");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "both scenarios fail on purpose:\n{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let stream = std::fs::read_to_string(dir.join("events.ndjson")).expect("the stream");
+    assert!(
+        !stream.contains(&secret_key()),
+        "the secret key is in the stream"
+    );
+    let evidence: Vec<serde_json::Value> = stream
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("an event"))
+        .filter(|e| e["type"] == "evidence" && e["group"] == "s3")
+        .collect();
+    let of = |scenario: u64| -> Vec<String> {
+        evidence
+            .iter()
+            .filter(|e| e["scenario"] == scenario)
+            .map(|e| format!("{} {}", e["kind"], e["content"]))
+            .collect()
+    };
+    let missing = of(0);
+    assert!(
+        missing
+            .iter()
+            .any(|e| e.contains("http") && e.contains("reports/none.txt") && e.contains("404")),
+        "the request that found nothing: {missing:?}"
+    );
+    assert!(
+        missing
+            .iter()
+            .any(|e| e.contains("text") && e.contains("reports/one.txt")),
+        "what the folder holds instead: {missing:?}"
+    );
+    let mismatch = of(1);
+    assert!(
+        mismatch
+            .iter()
+            .any(|e| e.contains("http") && e.contains("alpha")),
+        "the body that was compared: {mismatch:?}"
+    );
+}
+
 /// THE GATE from issue #10: a scenario uploads an object to the bucket and asserts
 /// it is present, with the plugin loaded from a hand-written lock file.
 #[test]
