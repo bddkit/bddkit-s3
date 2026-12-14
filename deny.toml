@@ -1,0 +1,18 @@
+# What `cargo deny check advisories sources` fails on (.github/workflows/deny.yml).
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+# The default looks at direct dependencies only.
+unsound = "all"
+# A warning, not a failure: the workflow passes `-W unmaintained`, which has no key here.
+unmaintained = "all"
+ignore = [
+    { id = "RUSTSEC-2026-0194", reason = "fixed in quick-xml >= 0.41, needs rust-s3 0.39; a denial of service from a hostile S3 endpoint, and the endpoint is the system under test" },
+    { id = "RUSTSEC-2026-0195", reason = "fixed in quick-xml >= 0.41, needs rust-s3 0.39; a denial of service from a hostile S3 endpoint, and the endpoint is the system under test" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
