@@ -93,9 +93,41 @@ It opens a connection, so it is never run during a suite — startup validation 
 
 ## Steps
 
-The plugin provides steps to upload, download, save, delete, count, and list objects; read metadata; create presigned GET/PUT URLs; and assert object content, size, content type, metadata, listings, and access control. See `steps_json()` in `src/lib.rs` for the exact Gherkin patterns.
+The plugin provides steps to upload, download, save, delete, count, and list objects; read metadata; create presigned GET/PUT URLs; and assert object content, size, content type, metadata, listings, and access control. `bddkit steps list --config <file> -v` prints every pattern with a description, and `steps_json()` in `src/lib.rs` is the source.
 
 When the run keeps evidence (`bddkit run --events <path> --evidence`, or `--evidence=failures` for failed scenarios only), an assertion that does not hold also shows what it saw, in the console dump and as `evidence` events: an object that is missing shows the request that found nothing and up to 100 keys under the key's own folder, a body that does not match shows the response it was compared with, and a count or a listing that does not match shows up to 100 of the keys it found. Without evidence the plugin sends none of this and makes no extra request; with it, a polled assertion lists the folder again on every attempt. A request that S3 refused shows its exchange either way.
+
+## Failures and their classes
+
+The plugin sends no failure class of its own, so the host's defaults apply:
+
+| What happened | Reply | Class |
+|---|---|---|
+| An assertion saw a difference or an absence: a missing object, a wrong size, content type, metadata, body, count or listing, or an object that `should not exist` still there | `not_yet` | `assertion` |
+| A polled assertion ran out of time | the last attempt's | `assertion` |
+| An argument the step cannot use: an unreadable local file, a bad `seconds`, an unknown `read` field or table header, a non-UTF-8 body for a text step, a `with secret` equal to the instance's own | `fatal` | `plugin` |
+| The request did not complete (server unreachable, connection reset) | `fatal` | `plugin` |
+| S3 answered a status the step does not expect, for example `403` on a `HEAD`, or `404` on `I download` | `fatal` | `plugin` |
+| `anonymous access ... should be denied` or `a presigned url ... should be rejected` got an answer that was not `401` or `403` | `fatal` | `plugin` |
+
+A `fatal` is never retried, so an eventual assertion does not wait for a server that is down. The class of a transport failure is therefore `plugin`, not `transport`, and an `anonymous access` finding is `plugin`, not `assertion`. The probe behind `bddkit doctor --live` reports text only and has no class.
+
+## Secrets and per-scenario state
+
+`secret_key` is masked. The host adds the value under any config key with `secret` in its name to its set of secrets, and writes `***` in its place on the console, in both reports and in the event stream, evidence included. A value shorter than the host's `privacy.min_length` (7 by default) is not added. `access_key` is not masked.
+
+The literal in `a presigned url for "<key>" with secret "<secret>" should be rejected` is a secret of the step, but the step does not declare it as one, so the text shows as written. Use a throwaway value there, never the real secret key.
+
+The plugin keeps no state per scenario. What a scenario can leave behind is the host's:
+
+- `I use "<name>" s3` lasts until the end of the scenario. The next scenario starts on the group's default instance again.
+- Variables set by `I download`, `I read` and `I presign` live per feature file, so later scenarios of the same file see them.
+- A file written by `I save` lives in that feature file's workspace directory, and later scenarios of the file can upload it with `I upload saved file`.
+- Objects stay in the bucket. Nothing deletes them at the end of a scenario or a run: use `<<unique()>>` in keys and `I delete all objects under`.
+
+## Examples
+
+`examples/` holds a runnable suite, and `examples/README.md` says how to start it. CI runs the same feature files against Garage.
 
 ## Running the tests
 
