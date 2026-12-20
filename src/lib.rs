@@ -86,28 +86,28 @@ fn manifest_json() -> String {
 /// same indices in the same order; keep the two adjacent so they cannot drift.
 fn steps_json() -> String {
     serde_json::json!([
-        { "pattern": r#"^I upload "([^"]+)" with:$"#,                                  "group": "s3", "kind": "action" },
-        { "pattern": r#"^I upload file "([^"]+)" to "([^"]+)"$"#,                      "group": "s3", "kind": "action" },
-        { "pattern": r#"^I upload file "([^"]+)" to "([^"]+)" with:$"#,                "group": "s3", "kind": "action" },
-        { "pattern": r#"^I upload saved file "([^"]+)" to "([^"]+)"$"#,                "group": "s3", "kind": "action" },
-        { "pattern": r#"^I download "([^"]+)" as "([^"]+)"$"#,                         "group": "s3", "kind": "action" },
-        { "pattern": r#"^I save "([^"]+)" as "([^"]+)"$"#,                             "group": "s3", "kind": "action" },
-        { "pattern": r#"^I read "([^"]+)" of "([^"]+)" as "([^"]+)"$"#,                "group": "s3", "kind": "action" },
-        { "pattern": r#"^I delete object "([^"]+)"$"#,                                 "group": "s3", "kind": "action" },
-        { "pattern": r#"^I delete all objects under "([^"]+)"$"#,                      "group": "s3", "kind": "action" },
-        { "pattern": r#"^I count objects under "([^"]+)" as "([^"]+)"$"#,              "group": "s3", "kind": "action" },
-        { "pattern": r#"^I presign a "(GET|PUT)" url for "([^"]+)" valid for "(\d+)" seconds as "([^"]+)"$"#, "group": "s3", "kind": "action" },
-        { "pattern": r#"^object "([^"]+)" should exist$"#,                             "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^object "([^"]+)" should not exist$"#,                         "group": "s3", "kind": "assertion", "negative": true },
-        { "pattern": r#"^object "([^"]+)" should contain "([^"]+)"$"#,                 "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^object "([^"]+)" should equal:$"#,                            "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^object "([^"]+)" should have size "(\d+)"$"#,                 "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^object "([^"]+)" should have content type "([^"]+)"$"#,       "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^object "([^"]+)" should have metadata "([^"]+)" equal to "([^"]*)"$"#, "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^there should be "(\d+)" objects under "([^"]+)"$"#,           "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^objects under "([^"]+)" should contain "([^"]+)"$"#,          "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^anonymous access to "([^"]+)" should be denied$"#,            "group": "s3", "kind": "assertion" },
-        { "pattern": r#"^a presigned url for "([^"]+)" with secret "([^"]+)" should be rejected$"#, "group": "s3", "kind": "assertion" }
+        { "pattern": r#"^I upload "([^"]+)" with:$"#,                                  "group": "s3", "kind": "action", "description": "uploads the doc string as the object body" },
+        { "pattern": r#"^I upload file "([^"]+)" to "([^"]+)"$"#,                      "group": "s3", "kind": "action", "description": "uploads a local file, a relative path resolved against fixtures_dir, as the object" },
+        { "pattern": r#"^I upload file "([^"]+)" to "([^"]+)" with:$"#,                "group": "s3", "kind": "action", "description": "uploads a local file, setting content-type and meta:<name> metadata from the table" },
+        { "pattern": r#"^I upload saved file "([^"]+)" to "([^"]+)"$"#,                "group": "s3", "kind": "action", "description": "uploads a file this feature file saved earlier with the save step" },
+        { "pattern": r#"^I download "([^"]+)" as "([^"]+)"$"#,                         "group": "s3", "kind": "action", "description": "downloads the object body, which must be UTF-8, into a variable" },
+        { "pattern": r#"^I save "([^"]+)" as "([^"]+)"$"#,                             "group": "s3", "kind": "action", "description": "saves the object body to a bare-named file in this feature file's workspace directory" },
+        { "pattern": r#"^I read "([^"]+)" of "([^"]+)" as "([^"]+)"$"#,                "group": "s3", "kind": "action", "description": "reads etag, size, content-type or meta:<name> of the object into a variable" },
+        { "pattern": r#"^I delete object "([^"]+)"$"#,                                 "group": "s3", "kind": "action", "description": "deletes one object" },
+        { "pattern": r#"^I delete all objects under "([^"]+)"$"#,                      "group": "s3", "kind": "action", "description": "deletes every object under a key prefix" },
+        { "pattern": r#"^I count objects under "([^"]+)" as "([^"]+)"$"#,              "group": "s3", "kind": "action", "description": "counts the objects under a key prefix into a variable" },
+        { "pattern": r#"^I presign a "(GET|PUT)" url for "([^"]+)" valid for "(\d+)" seconds as "([^"]+)"$"#, "group": "s3", "kind": "action", "description": "creates a presigned GET or PUT url valid for a number of seconds and saves it in a variable" },
+        { "pattern": r#"^object "([^"]+)" should exist$"#,                             "group": "s3", "kind": "assertion", "description": "asserts the object exists" },
+        { "pattern": r#"^object "([^"]+)" should not exist$"#,                         "group": "s3", "kind": "assertion", "negative": true, "description": "asserts the object does not exist" },
+        { "pattern": r#"^object "([^"]+)" should contain "([^"]+)"$"#,                 "group": "s3", "kind": "assertion", "description": "asserts the object body, read as UTF-8, contains the text" },
+        { "pattern": r#"^object "([^"]+)" should equal:$"#,                            "group": "s3", "kind": "assertion", "description": "asserts the object body, read as UTF-8, equals the doc string" },
+        { "pattern": r#"^object "([^"]+)" should have size "(\d+)"$"#,                 "group": "s3", "kind": "assertion", "description": "asserts the object has this size in bytes" },
+        { "pattern": r#"^object "([^"]+)" should have content type "([^"]+)"$"#,       "group": "s3", "kind": "assertion", "description": "asserts the object has this content type" },
+        { "pattern": r#"^object "([^"]+)" should have metadata "([^"]+)" equal to "([^"]*)"$"#, "group": "s3", "kind": "assertion", "description": "asserts one metadata key has this value; a missing key reads as empty" },
+        { "pattern": r#"^there should be "(\d+)" objects under "([^"]+)"$"#,           "group": "s3", "kind": "assertion", "description": "asserts the number of objects under a key prefix" },
+        { "pattern": r#"^objects under "([^"]+)" should contain "([^"]+)"$"#,          "group": "s3", "kind": "assertion", "description": "asserts a listing under the prefix includes this key" },
+        { "pattern": r#"^anonymous access to "([^"]+)" should be denied$"#,            "group": "s3", "kind": "assertion", "description": "asserts an unsigned request for the object is refused" },
+        { "pattern": r#"^a presigned url for "([^"]+)" with secret "([^"]+)" should be rejected$"#, "group": "s3", "kind": "assertion", "description": "asserts a request signed with a different secret is refused with 401 or 403" }
     ])
     .to_string()
 }
@@ -282,6 +282,20 @@ mod tests {
             declared["groups"], manifest["groups"],
             "bddkit-plugin.json must name the groups the manifest claims"
         );
+    }
+
+    #[test]
+    fn every_step_says_what_it_does() {
+        let steps: Vec<serde_json::Value> =
+            serde_json::from_str(&crate::steps_json()).expect("steps are JSON");
+        for step in &steps {
+            let description = step["description"].as_str().unwrap_or_default();
+            assert!(
+                !description.trim().is_empty(),
+                "step without a description: {}",
+                step["pattern"]
+            );
+        }
     }
 
     #[test]
