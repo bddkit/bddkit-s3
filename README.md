@@ -182,3 +182,5 @@ And I request "<<url>>" using HTTP GET
 And I expect the next assertion to pass within "10" seconds, checking every "500" milliseconds
 Then the response code is 403
 ```
+
+The status of an expired URL is the server's choice: AWS S3 and MinIO answer `403`, Garage answers `400` (`Date is too old`). `examples/features-api/presign.feature` asserts `400` because CI runs Garage.
