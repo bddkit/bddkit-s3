@@ -1,0 +1,10 @@
+# From the repository root: bddkit run --config examples/s3.yaml
+# The stand is docker-compose.yml (Garage), the same credentials as CI.
+paths: [features]
+resources:
+  s3:
+    main:
+      endpoint: http://127.0.0.1:9000
+      bucket: apibdd-it
+      access_key: bddkit-access
+      secret_key: bddkit-secret-key

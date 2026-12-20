@@ -371,6 +371,33 @@ fn the_rest_of_the_vocabulary_works_against_a_real_server() {
     );
 }
 
+/// `examples/` is what the README and the site show, so CI runs the same feature
+/// files through the same stand instead of trusting them to stay correct.
+#[test]
+fn the_shipped_examples_pass_against_a_real_server() {
+    let bin = require_bddkit!();
+    let dir = project(
+        "examples",
+        &[
+            (
+                "objects.feature",
+                include_str!("../examples/features/objects.feature"),
+            ),
+            (
+                "presign.feature",
+                include_str!("../examples/features-api/presign.feature"),
+            ),
+        ],
+    );
+    let out = run(&bin, &dir);
+    assert!(
+        out.status.success(),
+        "the examples failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// What this host can be asked, read once from its top-level `--help`.
 ///
 /// Deliberately not probed with `bddkit resource fields --help`: on the CLI

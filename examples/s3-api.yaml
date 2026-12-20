@@ -1,0 +1,13 @@
+# Adds an `api` resource, served by the bddkit-api plugin, so a presigned URL can be requested.
+# From the repository root: bddkit run --config examples/s3-api.yaml
+paths: [features-api]
+resources:
+  api:
+    main:
+      base_url: http://127.0.0.1:9000
+  s3:
+    main:
+      endpoint: http://127.0.0.1:9000
+      bucket: apibdd-it
+      access_key: bddkit-access
+      secret_key: bddkit-secret-key
