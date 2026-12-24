@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/bddkit/bddkit-s3/compare/v0.4.1...v0.4.2) - 2026-12-20
+
+### Added
+
+- *(steps)* describe every step in the manifest
+- show what a failed assertion saw when the host keeps evidence
+
+### Fixed
+
+- *(deps)* update crates with RustSec advisories or yanked versions
+
+### Other
+
+- assert the status Garage answers for an expired presigned URL
+- name failure classes, secret masking and per-scenario state
+- add a runnable examples suite and run it in e2e
+- check dependencies with cargo deny
+
 ## [0.4.1](https://github.com/bddkit/bddkit-s3/compare/v0.4.0...v0.4.1) - 2026-11-29
 
 ### Added
